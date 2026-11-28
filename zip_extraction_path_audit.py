@@ -1,0 +1,70 @@
+"""Audit ZIP central-directory paths without extracting or reading payloads."""
+from __future__ import annotations
+import argparse
+import json
+import re
+import stat
+import sys
+import zipfile
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+DRIVE_RE = re.compile(r'^[A-Za-z]:')
+
+@dataclass
+class Issue:
+    entry: int
+    code: str
+
+@dataclass
+class Report:
+    archive: str
+    entries: int
+    issues: list[Issue]
+
+def _normalized_target(name: str) -> str:
+    normalized = name.replace('\\', '/').strip('/')
+    return '/'.join(part.rstrip(' .').casefold() for part in normalized.split('/') if part not in {'', '.'})
+
+def _classify(name: str) -> list[str]:
+    result = []
+    normalized = name.replace('\\', '/')
+    if normalized.startswith('/') or DRIVE_RE.match(name) or DRIVE_RE.match(normalized):
+        result.append('absolute_path')
+    if any(part == '..' for part in normalized.split('/')):
+        result.append('path_traversal')
+    return result
+
+def audit_archive(path: Path) -> Report:
+    issues: list[Issue] = []
+    try:
+        with zipfile.ZipFile(path, 'r') as archive:
+            infos = archive.infolist()
+    except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile):
+        return Report(path.name, 0, [Issue(0, 'invalid_archive')])
+    seen: dict[str, int] = {}
+    for index, info in enumerate(infos, 1):
+        for code in _classify(info.filename):
+            issues.append(Issue(index, code))
+        mode = info.external_attr >> 16
+        if stat.S_ISLNK(mode):
+            issues.append(Issue(index, 'symlink_entry'))
+        target = _normalized_target(info.filename)
+        if target in seen:
+            issues.append(Issue(index, 'duplicate_windows_target'))
+        else:
+            seen[target] = index
+    return Report(path.name, len(infos), issues)
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description='Check ZIP member extraction paths without extracting archive contents.')
+    parser.add_argument('archive', type=Path)
+    args = parser.parse_args(argv)
+    report = audit_archive(args.archive)
+    print(json.dumps(asdict(report), ensure_ascii=False, indent=2))
+    if any(issue.code == 'invalid_archive' for issue in report.issues):
+        return 2
+    return 1 if report.issues else 0
+
+if __name__ == '__main__':
+    raise SystemExit(main())
