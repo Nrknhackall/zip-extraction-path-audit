@@ -86,6 +86,15 @@ class ZipPathAuditTests(unittest.TestCase):
             with zipfile.ZipFile(p, 'w') as archive: archive.writestr(info, 'target')
             self.assertEqual(audit_archive(p).issues[0].code, 'symlink_entry')
 
+    def test_non_unix_external_attributes_are_not_read_as_unix_mode(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / 'dos.zip'
+            info = zipfile.ZipInfo('ordinary.txt')
+            info.create_system = 0
+            info.external_attr = (stat.S_IFLNK | 0o777) << 16
+            with zipfile.ZipFile(p, 'w') as archive: archive.writestr(info, 'plain file')
+            self.assertEqual(audit_archive(p).issues, [])
+
     def test_invalid_zip(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / 'bad.zip'; p.write_bytes(b'not a zip')

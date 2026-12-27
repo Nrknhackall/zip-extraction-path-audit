@@ -55,7 +55,9 @@ def audit_archive(path: Path) -> Report:
         for code in _classify(info.filename):
             issues.append(Issue(index, code))
         mode = info.external_attr >> 16
-        if stat.S_ISLNK(mode):
+        # The upper external-attribute bits are Unix mode bits only for
+        # archives created on Unix. Other hosts define that field differently.
+        if info.create_system == 3 and stat.S_ISLNK(mode):
             issues.append(Issue(index, 'symlink_entry'))
         target = _normalized_target(info.filename)
         if target in seen:
