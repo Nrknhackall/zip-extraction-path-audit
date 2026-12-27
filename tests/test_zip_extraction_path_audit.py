@@ -54,6 +54,31 @@ class ZipPathAuditTests(unittest.TestCase):
             codes = [i.code for i in audit_archive(p).issues]
             self.assertEqual(codes.count('duplicate_windows_target'), 2)
 
+    def test_file_and_descendant_targets_conflict_in_either_order(self):
+        cases = [
+            [('cache', 'file'), ('cache/item.txt', 'child')],
+            [('cache/item.txt', 'child'), ('cache', 'file')],
+            [('Cache. ', 'file'), ('cache/item.txt', 'child')],
+        ]
+        for index, entries in enumerate(cases):
+            with self.subTest(entries=entries), tempfile.TemporaryDirectory() as td:
+                p = Path(td) / f'conflict-{index}.zip'; self.make_zip(p, entries)
+                report = audit_archive(p)
+                self.assertEqual(
+                    [(issue.entry, issue.code) for issue in report.issues],
+                    [(2, 'file_directory_conflict')],
+                )
+
+    def test_directory_entries_can_have_children(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / 'directory.zip'
+            self.make_zip(p, [('cache/', ''), ('cache/item.txt', 'child')])
+            self.assertEqual(audit_archive(p).issues, [])
+
+            p = Path(td) / 'windows-directory.zip'
+            self.make_zip(p, [('cache\\', ''), ('cache\\item.txt', 'child')])
+            self.assertEqual(audit_archive(p).issues, [])
+
     def test_symlink_entry_detected(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / 'link.zip'
