@@ -41,6 +41,13 @@ class ZipPathAuditTests(unittest.TestCase):
             codes = [issue.code for issue in audit_archive(p).issues]
             self.assertEqual(codes.count('windows_alternate_data_stream'), 1)
 
+    def test_windows_reserved_device_names_are_detected_in_any_component(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / 'devices.zip'
+            self.make_zip(p, [('CON', 'x'), ('NUL.txt', 'x'), ('safe/COM¹.log', 'x'), ('conifer.txt', 'x'), ('COM10.txt', 'x')])
+            codes = [issue.code for issue in audit_archive(p).issues]
+            self.assertEqual(codes.count('windows_reserved_device_name'), 3)
+
     def test_windows_case_and_trailing_dot_collisions(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / 'collision.zip'; self.make_zip(p, [('Data/File.txt', '1'), ('data/file.TXT', '2'), ('name.', 'a'), ('name', 'b')])

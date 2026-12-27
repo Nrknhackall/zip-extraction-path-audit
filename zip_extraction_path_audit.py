@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 DRIVE_RE = re.compile(r'^[A-Za-z]:')
+RESERVED_DEVICE_RE = re.compile(r'^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\..*)?$', re.IGNORECASE)
 
 @dataclass
 class Issue:
@@ -36,6 +37,8 @@ def _classify(name: str) -> list[str]:
         result.append('windows_alternate_data_stream')
     if any(part == '..' for part in normalized.split('/')):
         result.append('path_traversal')
+    if any(RESERVED_DEVICE_RE.fullmatch(part.rstrip(' .')) for part in normalized.split('/') if part not in {'', '.'}):
+        result.append('windows_reserved_device_name')
     return result
 
 def audit_archive(path: Path) -> Report:
