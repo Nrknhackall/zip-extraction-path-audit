@@ -31,6 +31,9 @@ def _classify(name: str) -> list[str]:
     normalized = name.replace('\\', '/')
     if normalized.startswith('/') or DRIVE_RE.match(name) or DRIVE_RE.match(normalized):
         result.append('absolute_path')
+    drive_prefix_length = 2 if DRIVE_RE.match(normalized) else 0
+    if ':' in normalized[drive_prefix_length:]:
+        result.append('windows_alternate_data_stream')
     if any(part == '..' for part in normalized.split('/')):
         result.append('path_traversal')
     return result
