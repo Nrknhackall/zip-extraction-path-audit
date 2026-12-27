@@ -34,6 +34,13 @@ class ZipPathAuditTests(unittest.TestCase):
             codes = [i.code for i in audit_archive(p).issues]
             self.assertEqual(codes.count('absolute_path'), 2)
 
+    def test_windows_alternate_data_stream_path_is_detected(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / 'streams.zip'
+            self.make_zip(p, [('report.txt:hidden', 'x'), ('C:\\temp\\normal.txt', 'x'), ('normal.txt', 'x')])
+            codes = [issue.code for issue in audit_archive(p).issues]
+            self.assertEqual(codes.count('windows_alternate_data_stream'), 1)
+
     def test_windows_case_and_trailing_dot_collisions(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / 'collision.zip'; self.make_zip(p, [('Data/File.txt', '1'), ('data/file.TXT', '2'), ('name.', 'a'), ('name', 'b')])
