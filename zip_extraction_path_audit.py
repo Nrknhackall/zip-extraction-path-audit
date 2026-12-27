@@ -49,6 +49,8 @@ def audit_archive(path: Path) -> Report:
     except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile):
         return Report(path.name, 0, [Issue(0, 'invalid_archive')])
     seen: dict[str, int] = {}
+    seen_files: set[str] = set()
+    seen_descendants: set[str] = set()
     for index, info in enumerate(infos, 1):
         for code in _classify(info.filename):
             issues.append(Issue(index, code))
@@ -60,6 +62,20 @@ def audit_archive(path: Path) -> Report:
             issues.append(Issue(index, 'duplicate_windows_target'))
         else:
             seen[target] = index
+        is_directory = (
+            info.filename.replace('\\', '/').endswith('/')
+            or stat.S_ISDIR(mode)
+            or bool(info.external_attr & 0x10)
+        )
+        parts = target.split('/') if target else []
+        ancestors = ['/'.join(parts[:depth]) for depth in range(1, len(parts))]
+        if any(parent in seen_files for parent in ancestors) or (
+            not is_directory and target in seen_descendants
+        ):
+            issues.append(Issue(index, 'file_directory_conflict'))
+        seen_descendants.update(ancestors)
+        if target and not is_directory:
+            seen_files.add(target)
     return Report(path.name, len(infos), issues)
 
 def main(argv=None) -> int:
