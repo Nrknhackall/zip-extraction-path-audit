@@ -30,6 +30,8 @@ def _normalized_target(name: str) -> str:
 def _classify(name: str) -> list[str]:
     result = []
     normalized = name.replace('\\', '/')
+    if '\x00' in name:
+        result.append('nul_byte_in_path')
     if normalized.startswith('/') or DRIVE_RE.match(name) or DRIVE_RE.match(normalized):
         result.append('absolute_path')
     drive_prefix_length = 2 if DRIVE_RE.match(normalized) else 0
@@ -52,7 +54,10 @@ def audit_archive(path: Path) -> Report:
     seen_files: set[str] = set()
     seen_descendants: set[str] = set()
     for index, info in enumerate(infos, 1):
-        for code in _classify(info.filename):
+        # ZipInfo.filename is truncated at NUL; inspect the central directory
+        # name retained in orig_filename so hidden path components are checked.
+        raw_name = info.orig_filename
+        for code in _classify(raw_name):
             issues.append(Issue(index, code))
         mode = info.external_attr >> 16
         # The upper external-attribute bits are Unix mode bits only for
