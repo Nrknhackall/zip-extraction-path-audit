@@ -1,10 +1,12 @@
 import json
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
+import zlib
 from pathlib import Path
 from unittest.mock import patch
 from zip_extraction_path_audit import audit_archive
@@ -16,6 +18,22 @@ class ZipPathAuditTests(unittest.TestCase):
         with zipfile.ZipFile(path, 'w') as archive:
             for name, data in entries:
                 archive.writestr(name, data)
+
+    def make_zip_with_raw_filename(self, path, raw_name):
+        data = b'x'
+        crc = zlib.crc32(data)
+        local = struct.pack('<IHHHHHIIIHH', 0x04034B50, 20, 0, 0, 0, 0, crc, 1, 1, len(raw_name), 0) + raw_name + data
+        central = struct.pack('<IHHHHHHIIIHHHHHII', 0x02014B50, 20, 20, 0, 0, 0, 0, crc, 1, 1, len(raw_name), 0, 0, 0, 0, 0, 0) + raw_name
+        end = struct.pack('<IHHHHIIH', 0x06054B50, 0, 0, 1, 1, len(central), len(local), 0)
+        path.write_bytes(local + central + end)
+
+    def test_nul_byte_does_not_hide_traversal_in_raw_zip_name(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / 'nul-name.zip'
+            self.make_zip_with_raw_filename(p, b'safe\x00/../escape.txt')
+            codes = [issue.code for issue in audit_archive(p).issues]
+            self.assertIn('nul_byte_in_path', codes)
+            self.assertIn('path_traversal', codes)
 
     def test_normal_archive_paths_are_clean(self):
         with tempfile.TemporaryDirectory() as td:

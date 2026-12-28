@@ -1,6 +1,6 @@
 # ZIP Extraction Path Audit
 
-Inspect ZIP central-directory member names for parent traversal, absolute paths, Windows alternate data streams, reserved Windows device names, case/trailing-dot collisions, file/directory target conflicts, and Unix symlink entries. It does not extract files or read member payloads. Python 3.11+; standard library only.
+Inspect ZIP central-directory member names for parent traversal, absolute paths, embedded NUL bytes, Windows alternate data streams, reserved Windows device names, case/trailing-dot collisions, file/directory target conflicts, and Unix symlink entries. It does not extract files or read member payloads. Python 3.11+; standard library only.
 
 ## Usage
 
